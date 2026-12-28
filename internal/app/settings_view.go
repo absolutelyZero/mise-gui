@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"runtime"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -202,8 +201,8 @@ func proxySettingsCard(st *State, c *ui.Context) {
 			}).Style(monoText, s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
 
-		if runtime.GOOS != "darwin" {
-			ui.Text("Windows/Linux 暂不读取系统代理，「跟随系统」等价于继承环境变量。").Style(mutedText, s.Padding(6, 0, 0, 0))
+		if hint := currentProxyPlatformHint(); hint != "" {
+			ui.Text(hint).Style(mutedText, s.Padding(6, 0, 0, 0))
 		}
 
 		ui.Show(func() bool { return st.ProxyResolved.Get().PACWarning != "" }, func() {

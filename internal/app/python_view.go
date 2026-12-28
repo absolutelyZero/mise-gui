@@ -196,7 +196,7 @@ func pythonDetailView(st *State) {
 
 						if proj.Venv.Status != uv.VenvMissing {
 							ui.Button("环境操作 ▾").Style(compactBtn).PopoverMenuButton(func(m *ui.Menu) {
-								m.Item("在 Finder 打开").OnClick(func() { mygo.Shell.ShowItemInFolder(proj.Venv.Path) })
+								m.Item(fileManagerOpenLabel()).OnClick(func() { mygo.Shell.ShowItemInFolder(proj.Venv.Path) })
 								m.Item("复制解释器路径").Disabled(proj.Venv.PythonPath == "").OnClick(func() {
 									c.WriteClipboard(proj.Venv.PythonPath)
 									c.Toast("已复制解释器路径")
@@ -371,7 +371,7 @@ func pythonDetailView(st *State) {
 								})
 							})
 							ui.SearchField(ps.PkgQuery).
-								Placeholder("搜索包名或版本… (⌘F)").
+								Placeholder("搜索包名或版本… (" + ui.ShortcutText(ui.Cmd, ui.KeyF) + ")").
 								Label("搜索 Python 包").
 								Style(s.Width(220)).
 								Ref(&ps.PkgSearchRef)
@@ -496,7 +496,7 @@ func pythonScanView(st *State) {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 				ui.SearchField(ps.ScanQuery).
-					Placeholder("搜索项目名或路径… (⌘F)").
+					Placeholder("搜索项目名或路径… (" + ui.ShortcutText(ui.Cmd, ui.KeyF) + ")").
 					Label("搜索 Python 项目").
 					Style(s.Width(220)).
 					Ref(&ps.ScanSearchRef)

@@ -121,6 +121,161 @@ func TestResolveThreeModes(t *testing.T) {
 	}
 }
 
+func TestParseWindowsProxy(t *testing.T) {
+	tests := []struct {
+		name         string
+		proxyEnable  bool
+		proxyServer  string
+		override     string
+		autoConfig   string
+		wantHTTP     string
+		wantHTTPPort int
+		wantHTTPS    string
+		wantHTTPSPrt int
+		wantSOCKS    string
+		wantSOCKSPrt int
+		wantPAC      bool
+		wantPACURL   string
+		wantExcept   []string
+	}{
+		{
+			name:         "single host:port applies to HTTP and HTTPS",
+			proxyEnable:  true,
+			proxyServer:  "127.0.0.1:7897",
+			wantHTTP:     "127.0.0.1",
+			wantHTTPPort: 7897,
+			wantHTTPS:    "127.0.0.1",
+			wantHTTPSPrt: 7897,
+		},
+		{
+			name:         "per-scheme mapping",
+			proxyEnable:  true,
+			proxyServer:  "http=127.0.0.1:8080;https=127.0.0.1:8443;socks=127.0.0.1:1080",
+			wantHTTP:     "127.0.0.1",
+			wantHTTPPort: 8080,
+			wantHTTPS:    "127.0.0.1",
+			wantHTTPSPrt: 8443,
+			wantSOCKS:    "127.0.0.1",
+			wantSOCKSPrt: 1080,
+		},
+		{
+			name:         "case-insensitive schemes and unknown schemes ignored",
+			proxyEnable:  true,
+			proxyServer:  " HTTP = 127.0.0.1:8080 ; SOCKS5 = 127.0.0.1:1080 ; ftp=127.0.0.1:21 ; https=bad ",
+			wantHTTP:     "127.0.0.1",
+			wantHTTPPort: 8080,
+			wantSOCKS:    "127.0.0.1",
+			wantSOCKSPrt: 1080,
+		},
+		{
+			name:        "disabled ignores proxy server",
+			proxyEnable: false,
+			proxyServer: "127.0.0.1:7897",
+		},
+		{
+			name:         "override drops local and normalizes wildcard",
+			proxyEnable:  true,
+			proxyServer:  "127.0.0.1:7897",
+			override:     "localhost;127.0.0.1;*.example.com;<local>; ;*.LOCAL",
+			wantHTTP:     "127.0.0.1",
+			wantHTTPPort: 7897,
+			wantHTTPS:    "127.0.0.1",
+			wantHTTPSPrt: 7897,
+			wantExcept:   []string{"localhost", "127.0.0.1", ".example.com", ".LOCAL"},
+		},
+		{
+			name:        "PAC URL detected even when proxy disabled",
+			proxyEnable: false,
+			autoConfig:  "http://127.0.0.1:7890/pac",
+			wantPAC:     true,
+			wantPACURL:  "http://127.0.0.1:7890/pac",
+		},
+		{
+			name:        "malformed proxy server ignored",
+			proxyEnable: true,
+			proxyServer: "127.0.0.1",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			sp := parseWindowsProxy(tc.proxyEnable, tc.proxyServer, tc.override, tc.autoConfig)
+			if sp.HTTPProxy != tc.wantHTTP || sp.HTTPPort != tc.wantHTTPPort || sp.HTTPEnable != (tc.wantHTTP != "") {
+				t.Errorf("HTTP = (%v, %q, %d), want (%v, %q, %d)", sp.HTTPEnable, sp.HTTPProxy, sp.HTTPPort, tc.wantHTTP != "", tc.wantHTTP, tc.wantHTTPPort)
+			}
+			if sp.HTTPSProxy != tc.wantHTTPS || sp.HTTPSPort != tc.wantHTTPSPrt || sp.HTTPSEnable != (tc.wantHTTPS != "") {
+				t.Errorf("HTTPS = (%v, %q, %d), want (%v, %q, %d)", sp.HTTPSEnable, sp.HTTPSProxy, sp.HTTPSPort, tc.wantHTTPS != "", tc.wantHTTPS, tc.wantHTTPSPrt)
+			}
+			if sp.SOCKSProxy != tc.wantSOCKS || sp.SOCKSPort != tc.wantSOCKSPrt || sp.SOCKSEnable != (tc.wantSOCKS != "") {
+				t.Errorf("SOCKS = (%v, %q, %d), want (%v, %q, %d)", sp.SOCKSEnable, sp.SOCKSProxy, sp.SOCKSPort, tc.wantSOCKS != "", tc.wantSOCKS, tc.wantSOCKSPrt)
+			}
+			if sp.PACEnable != tc.wantPAC || sp.PACURL != tc.wantPACURL {
+				t.Errorf("PAC = (%v, %q), want (%v, %q)", sp.PACEnable, sp.PACURL, tc.wantPAC, tc.wantPACURL)
+			}
+			if !slices.Equal(sp.Exceptions, tc.wantExcept) {
+				t.Errorf("Exceptions = %v, want %v", sp.Exceptions, tc.wantExcept)
+			}
+		})
+	}
+}
+
+func TestResolveWindowsSystemProxy(t *testing.T) {
+	inherited := []string{"HTTP_PROXY=http://env-proxy:8080", "HTTPS_PROXY=http://env-proxy:8080"}
+
+	// Single proxy plus bypass list on Windows.
+	sys := parseWindowsProxy(true, "127.0.0.1:7897", "localhost;127.0.0.1;*.example.com;<local>", "")
+	r := resolveForOS(Config{Mode: ModeSystem}, sys, nil, "windows")
+	if r.HTTPProxy != "http://127.0.0.1:7897" || r.HTTPSProxy != "http://127.0.0.1:7897" {
+		t.Errorf("windows single proxy = %+v", r)
+	}
+	for _, want := range []string{"localhost", "127.0.0.1", ".example.com", "::1", ".local"} {
+		if !slices.Contains(strings.Split(r.NoProxy, ","), want) {
+			t.Errorf("NoProxy %q missing %q", r.NoProxy, want)
+		}
+	}
+	if strings.Contains(r.NoProxy, "<local>") {
+		t.Errorf("NoProxy should not contain <local>: %q", r.NoProxy)
+	}
+	if !slices.Contains(r.EnvPairs, "HTTP_PROXY=http://127.0.0.1:7897") || !slices.Contains(r.EnvPairs, "HTTPS_PROXY=http://127.0.0.1:7897") {
+		t.Errorf("EnvPairs = %v", r.EnvPairs)
+	}
+
+	// Per-scheme mapping on Windows.
+	sysPerScheme := parseWindowsProxy(true, "http=127.0.0.1:8080;https=127.0.0.1:8443;socks=127.0.0.1:1080", "", "")
+	rPerScheme := resolveForOS(Config{Mode: ModeSystem}, sysPerScheme, nil, "windows")
+	if rPerScheme.HTTPProxy != "http://127.0.0.1:8080" || rPerScheme.HTTPSProxy != "http://127.0.0.1:8443" || rPerScheme.AllProxy != "socks5h://127.0.0.1:1080" {
+		t.Errorf("windows per-scheme = %+v", rPerScheme)
+	}
+	if !slices.Contains(rPerScheme.EnvPairs, "ALL_PROXY=socks5h://127.0.0.1:1080") {
+		t.Errorf("EnvPairs missing ALL_PROXY: %v", rPerScheme.EnvPairs)
+	}
+
+	// Disabled system proxy falls back to inherited env.
+	sysDisabled := parseWindowsProxy(false, "127.0.0.1:7897", "", "")
+	rEnv := resolveForOS(Config{Mode: ModeSystem}, sysDisabled, inherited, "windows")
+	if rEnv.HTTPProxy != "http://env-proxy:8080" || rEnv.HTTPSProxy != "http://env-proxy:8080" {
+		t.Errorf("windows disabled should fall back to env: %+v", rEnv)
+	}
+
+	// Disabled with no env is direct with the generic description.
+	rDirect := resolveForOS(Config{Mode: ModeSystem}, sysDisabled, nil, "windows")
+	if rDirect.SourceDesc != "直连（未检测到系统或环境变量代理）" || strings.Contains(rDirect.SourceDesc, "暂不读取系统代理") {
+		t.Errorf("windows direct desc = %q", rDirect.SourceDesc)
+	}
+
+	// PAC URL warns and falls back to env.
+	sysPAC := parseWindowsProxy(false, "", "", "http://127.0.0.1:7890/pac")
+	rPAC := resolveForOS(Config{Mode: ModeSystem}, sysPAC, inherited, "windows")
+	if rPAC.PACWarning == "" || rPAC.HTTPProxy != "http://env-proxy:8080" {
+		t.Errorf("windows PAC fallback = %+v", rPAC)
+	}
+
+	// Linux keeps the platform-specific direct description.
+	rLinux := resolveForOS(Config{Mode: ModeSystem}, SystemProxy{}, nil, "linux")
+	if !strings.Contains(rLinux.SourceDesc, "当前平台暂不读取系统代理") {
+		t.Errorf("linux direct desc = %q", rLinux.SourceDesc)
+	}
+}
+
 func TestRedactAndValidateManualURL(t *testing.T) {
 	if got := Redact("http://alice:s3cr3t@127.0.0.1:7897"); got != "http://alice:***@127.0.0.1:7897" {
 		t.Errorf("Redact = %q", got)

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -124,16 +125,18 @@ func TestAppViewMountsAndNavigatesCleanly(t *testing.T) {
 	if tt.HasText("Shell 未激活") {
 		t.Fatalf("expected Shell 未激活 warning to be suppressed")
 	}
-	if !tt.HasText("GUI 进程未激活（Finder 启动属正常，终端激活状态以终端为准）") {
-		t.Fatalf("expected neutral GUI activation note, texts: %q", tt.Texts())
+	if !tt.HasText(currentLaunchHint()) {
+		t.Fatalf("expected neutral GUI activation note %q, texts: %q", currentLaunchHint(), tt.Texts())
 	}
-	if !tt.HasText("2 个命令被 /opt/homebrew/bin 遮蔽") {
-		t.Fatalf("expected grouped shadow summary, texts: %q", tt.Texts())
+	shadowDir := filepath.Dir("/opt/homebrew/bin/go")
+	shadowSummary := "2 个命令被 " + shadowDir + " 遮蔽"
+	if !tt.HasText(shadowSummary) {
+		t.Fatalf("expected grouped shadow summary %q, texts: %q", shadowSummary, tt.Texts())
 	}
 	if tt.HasText("• go is shadowed by /opt/homebrew/bin/go") {
 		t.Fatalf("expected shadow details to be collapsed by default")
 	}
-	if err := tt.Click("2 个命令被 /opt/homebrew/bin 遮蔽"); err != nil {
+	if err := tt.Click(shadowSummary); err != nil {
 		t.Fatalf("click shadow group to expand: %v", err)
 	}
 	if !tt.HasText("• go is shadowed by /opt/homebrew/bin/go") {
@@ -182,8 +185,8 @@ func TestNotificationTargetPage(t *testing.T) {
 
 func TestUpdateRecentDirs(t *testing.T) {
 	// Dedup & move existing to front
-	got := updateRecentDirs([]string{"/a", "/b", "/c"}, "/b", 8)
-	want := []string{"/b", "/a", "/c"}
+	got := updateRecentDirs([]string{"a", "b", "c"}, "b", 8)
+	want := []string{"b", "a", "c"}
 	if len(got) != len(want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
@@ -194,16 +197,16 @@ func TestUpdateRecentDirs(t *testing.T) {
 	}
 
 	// Cap at 8 entries
-	prev := []string{"/1", "/2", "/3", "/4", "/5", "/6", "/7", "/8"}
-	capped := updateRecentDirs(prev, "/9", 8)
-	if len(capped) != 8 || capped[0] != "/9" || capped[7] != "/7" {
-		t.Fatalf("capped = %v, want length 8 starting with /9 and ending with /7", capped)
+	prev := []string{"1", "2", "3", "4", "5", "6", "7", "8"}
+	capped := updateRecentDirs(prev, "9", 8)
+	if len(capped) != 8 || capped[0] != "9" || capped[7] != "7" {
+		t.Fatalf("capped = %v, want length 8 starting with 9 and ending with 7", capped)
 	}
 
 	// Remove single entry
-	removed := removeRecentDir([]string{"/a", "/b", "/c"}, "/b")
-	if len(removed) != 2 || removed[0] != "/a" || removed[1] != "/c" {
-		t.Fatalf("removed = %v, want [/a /c]", removed)
+	removed := removeRecentDir([]string{"a", "b", "c"}, "b")
+	if len(removed) != 2 || removed[0] != "a" || removed[1] != "c" {
+		t.Fatalf("removed = %v, want [a c]", removed)
 	}
 }
 

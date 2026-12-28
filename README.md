@@ -8,16 +8,22 @@
 
 > 非官方项目，与 mise / MyGo 官方无关。所有操作最终都通过调用本机 `mise` CLI 完成，GUI 不直接改写 mise 的数据文件。
 
-## 下载安装（macOS arm64）
+## 下载安装
 
-推荐用 Homebrew 安装（自有 tap）：
+### macOS（arm64 / amd64）
+
+推荐用 Homebrew 安装（自有 tap，当前 cask 仅提供 arm64）：
 
 ```bash
 brew install --cask guaqun/tap/mise-gui
 ```
 
-或到 [Releases](https://github.com/guaqun/mise-gui/releases) 下载最新版
-`mise-gui-*-arm64.dmg`，打开后把 `mise GUI.app` 拖入「应用程序」。
+或到 [Releases](https://github.com/guaqun/mise-gui/releases) 下载最新版：
+
+- Apple 芯片（arm64）：`mise-gui-*-arm64.dmg`
+- Intel 芯片（amd64）：`mise-gui-*-amd64.dmg`（Homebrew cask 当前仅支持 arm64，Intel Mac 请直接下载此 dmg）
+
+打开后把 `mise GUI.app` 拖入「应用程序」。
 
 本应用未做 Apple 签名公证，从浏览器下载会带隔离标记，首次打开可能提示
 「已损坏」或无法验证开发者。拖入「应用程序」后在终端执行一次：
@@ -26,10 +32,21 @@ brew install --cask guaqun/tap/mise-gui
 sudo xattr -dr com.apple.quarantine "/Applications/mise GUI.app"
 ```
 
-然后正常打开即可。前提：本机已安装 [mise](https://mise.en.dev)
-（`brew install mise` 或官方脚本），且在 `PATH` 或常见路径中。
+然后正常打开即可。
 
-Windows / Linux 暂未提供预编译包，尚未实机测试，请自行从源码构建测试。
+### Windows（amd64）
+
+到 [Releases](https://github.com/guaqun/mise-gui/releases) 下载最新版安装包
+`mise-gui-setup-*-amd64.exe`，双击运行按提示安装（按当前用户安装，创建开始菜单与桌面快捷方式）。
+
+应用未做代码签名，首次运行时 SmartScreen 可能提示「Windows 已保护你的电脑」：
+点击「更多信息」→「仍要运行」即可。
+
+### 前置条件
+
+本机已安装 [mise](https://mise.en.dev)（macOS 可用 `brew install mise` 或官方脚本；Windows 可用 winget / scoop / 官方脚本），且在 `PATH` 或常见路径中（如 `/opt/homebrew/bin/mise`、`/usr/local/bin/mise`、`~/.local/bin/mise`、`%LOCALAPPDATA%\mise\bin\mise.exe`）。
+
+Linux 暂未提供预编译包，尚未实机测试，请自行从源码构建测试。
 
 ## 截图
 
@@ -52,13 +69,14 @@ Windows / Linux 暂未提供预编译包，尚未实机测试，请自行从源�
 | 平台 | 状态 |
 |---|---|
 | macOS (arm64) | ✅ 日常使用，实机验证 |
-| Windows | ⚠️ 代码已做路径/配置目录兼容（代理跟随系统模式等价于继承环境变量），**尚未实机测试，请自行测试**；遇到问题欢迎提 Issue 并附日志 |
-| Linux | ⚠️ 同上（代理跟随系统模式等价于继承环境变量），未实机测试 |
+| macOS (amd64) | ✅ 提供预编译 dmg，Intel Mac 实机验证 |
+| Windows (amd64) | ⚠️ 提供预编译安装包，CI 运行测试；系统代理读取 Windows 注册表，界面文案与快捷键已按 Windows 适配；**尚未实机验证，请自行测试**，遇到问题欢迎提 Issue 并附日志 |
+| Linux | ⚠️ 未提供预编译包，未实机测试（系统代理不读取，「跟随系统」等价于继承环境变量） |
 
 ## 核心功能
 
 - **工具与版本管理** 支持按名称排序、搜索版本，以及按已激活、可更新或缺失筛选。点击工具名展开详情，可复制安装路径、切换项目或全局版本。安装前可预览命令和作用范围。批量升级和卸载仅针对当前结果中的选中项，筛选隐藏的工具会自动取消选择。
-- **项目目录与 mise.toml 配置**：目录选择器/最近目录下拉/从 Finder 拖拽切换工作目录；配置文件列表（区分全局与项目级）；内置 TOML 编辑器，语法高亮、未保存提示、外部修改冲突检测、软链安全原子保存、`Cmd+S` 保存刷新。
+- **项目目录与 mise.toml 配置**：目录选择器/最近目录下拉/从 Finder 拖拽切换工作目录；配置文件列表（区分全局与项目级）；内置 TOML 编辑器，语法高亮、未保存提示、外部修改冲突检测、软链安全原子保存、`Cmd+S`（Windows 为 `Ctrl+S`）保存刷新。
 - **环境变量** 按与系统环境的差异分组，支持搜索、按来源筛选和复制值。长 PATH 默认显示前三项，搜索命中时自动展开。离开页面后会重新隐藏敏感值。
 - **健康检查（mise doctor）**：版本、Shell 激活与 Shims 状态、核心目录复制、警告分组折叠、未信任配置一键 trust、完整报告复制。
 - **Python 环境（uv / .venv）**：与 mise 清晰分工（mise 管 Python/uv 版本，uv 管项目 `.venv` 与依赖，强制 `--no-managed-python --no-python-downloads`，绝不下载独立 Python 或向系统 Python 装包）：
@@ -66,15 +84,15 @@ Windows / Linux 暂未提供预编译包，尚未实机测试，请自行从源�
   - **项目扫描总览**：支持自定义扫描根目录，增量扫描所有 Python 项目（深度上限 4、跳过 `.git`/`node_modules`/`.venv` 内部与软链目录、上限 500 项、可取消），按「已失效 > 无环境 > 健康」排序，点击即切换查看详情。
 - **设置**：
   - mise 本体版本管理：当前版本/安装方式（Homebrew / 官方脚本）识别、检查更新、按安装方式升级（`brew upgrade mise` / `mise self-update`）。
-  - **网络代理**：支持「跟随系统（macOS 实时读取 `scutil --proxy`）/ 手动（HTTP/HTTPS/SOCKS5 + NO_PROXY，密码自动脱敏且 `state.json` 权限 `0600`）/ 不使用代理（强制剥离环境变量直连）」，同时作用于 `mise` 与 `uv` 子进程，支持一键测试连接。
+  - **网络代理**：支持「跟随系统（macOS 实时读取 `scutil --proxy`，Windows 读取 Internet Settings 注册表）/ 手动（HTTP/HTTPS/SOCKS5 + NO_PROXY，密码自动脱敏且 `state.json` 权限 `0600`）/ 不使用代理（强制剥离环境变量直连）」，同时作用于 `mise` 与 `uv` 子进程，支持一键测试连接。
   - Go 工具安装位置（GOBIN 策略）：独立目录 `~/go/bin`（推荐，升级 Go 不重装工具）/ 随 Go 版本，二选一并给出推荐；已有工具迁移检测，已存在默认跳过、覆盖单独确认。
   - 主题：跟随系统 / 浅色 / 深色。
-- **效率**：`Cmd+K` 命令面板（支持拼音关键词）、`Cmd+1..5` / `Cmd+,` 切页、长命令流式输出+可取消+已用时长+完成系统通知、单实例（重复启动/点击通知只聚焦已有窗口）、窗口大小位置与上次页面记忆、命令日志。
+- **效率**：`Cmd+K`（Windows 为 `Ctrl+K`）命令面板（支持拼音关键词）、`Cmd+1..5` / `Cmd+,` 切页、长命令流式输出+可取消+已用时长+完成系统通知、单实例（重复启动/点击通知只聚焦已有窗口）、窗口大小位置与上次页面记忆、命令日志。
 
 ## 环境要求
 
 - **Go** `1.27.4+`（源码构建时）
-- **mise** 已安装并在 `PATH` 或常见路径（`/opt/homebrew/bin/mise`、`~/.local/bin/mise`）中
+- **mise** 已安装并在 `PATH` 或常见路径（`/opt/homebrew/bin/mise`、`/usr/local/bin/mise`、`~/.local/bin/mise`、`%LOCALAPPDATA%\mise\bin\mise.exe`）中
 - （可选）MyGo CLI，热重载开发与打包：
   ```bash
   go install github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.13
@@ -85,8 +103,26 @@ Windows / Linux 暂未提供预编译包，尚未实机测试，请自行从源�
 ```bash
 go run .          # 直接运行
 mygo dev          # 热重载开发
-mygo build        # 打包原生安装包（macOS .app/.dmg 等），产物在 build/
+mygo build        # 打包当前平台的原生安装包，产物在 build/<os>-<arch>/
 ```
+
+打包多平台产物：
+
+```bash
+mygo build -platform darwin/arm64,darwin/amd64   # macOS：build/darwin-*/mise-gui-<version>-<arch>.dmg
+mygo build -platform windows/amd64               # Windows：build/windows-amd64/mise-gui-setup-<version>-amd64.exe
+```
+
+在非 Windows 机器上构建 Windows 安装包需要先安装 NSIS（提供 `makensis`，macOS 可 `brew install nsis`）；未安装时 MyGo 会提示并跳过安装包（可用 `-skip-installer` 显式跳过）。Windows 上缺少 NSIS 时 MyGo 会自动下载。
+
+### 发布
+
+推送 `v*` tag 会触发 `.github/workflows/release.yml`：
+
+1. 校验 tag 与 `mygo.json` 的 `version` 一致（不一致直接失败，不创建 Release）；
+2. macOS runner 运行 `go test ./...` 并构建 `darwin/arm64` 与 `darwin/amd64` 两个 dmg；
+3. Windows runner 运行 `go test ./...` 并构建 `windows/amd64` 安装包；
+4. 将产物上传到该 tag 的草稿 Release，人工检查后发布。
 
 仅编译单个可执行文件（Release 精简版）：
 
@@ -108,13 +144,14 @@ CGO_ENABLED=0 go build -trimpath -tags mygo_noinspector \
 | `Cmd + S` | 配置页保存 |
 | `Alt + Cmd + I` / `F12` | 内置 UI Inspector（开发构建） |
 
-Windows/Linux 下 `Cmd` 对应 `Ctrl`（未实机验证）。
+Windows/Linux 下 `Cmd` 对应 `Ctrl`，界面中的快捷键提示也会按平台显示为 `Ctrl+…`。
 
 ## 开发与测试
 
 ```bash
 go test ./...
 go vet ./...
+GOOS=windows GOARCH=amd64 go build ./...   # 交叉编译检查 Windows 目标
 ```
 
 项目使用 MyGo `ui.NewTester` 做无窗口 UI 交互测试。排查 mise 命令问题可点右上角「日志」筛选失败记录、复制命令输出，或 `MISE_VERBOSE=1 go run .`。
@@ -123,6 +160,7 @@ go vet ./...
 
 ```text
 miseGUI/
+├── .github/workflows/release.yml # tag 触发的草稿 Release 工作流
 ├── main.go                 # 入口、单实例、通知点击、窗口复用
 ├── mygo.json               # MyGo 打包配置
 ├── resources/icon.png      # 应用图标
@@ -139,6 +177,7 @@ miseGUI/
         ├── app.go          # 主布局、侧边栏、命令面板
         ├── state.go        # Signal 状态与异步任务调度
         ├── persist.go      # 工作目录/最近目录/窗口几何/主题持久化
+        ├── platform_text.go# 平台文案与快捷键提示适配
         ├── styles.go       # 样式与明暗配色
         ├── tools_view.go   # 工具与版本页
         ├── config_view.go  # 配置编辑页

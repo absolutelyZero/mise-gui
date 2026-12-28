@@ -399,9 +399,9 @@ func sidebarPanel(st *State) {
 				ui.Icon(iconSwitch).Style(barIcon, s.TextColor(s.Palette.TextMuted))
 			})
 			ui.ButtonBase().Label("命令面板").Style(navRowStyle).OnClick(func() { st.CommandPalette.Open.Set(true) }).Children(func() {
-				ui.Text("⌘").Style(s.Width(18), s.FontSize(16), s.TextColor(s.Palette.TextMuted))
+				ui.Text(currentModifierGlyph()).Style(s.Width(currentModifierGlyphWidth()), s.FontSize(16), s.TextColor(s.Palette.TextMuted))
 				ui.Text("命令面板").Style(s.FontSize(13), s.Grow(1))
-				ui.Text("⌘ K").Style(sectionHeading, s.Background(cardBg), s.Radius(5), s.Padding(2, 5), s.BorderWidth(1), s.BorderColor(cardBorderCol))
+				ui.Text(currentCommandPaletteShortcut()).Style(sectionHeading, s.Background(cardBg), s.Radius(5), s.Padding(2, 5), s.BorderWidth(1), s.BorderColor(cardBorderCol))
 			})
 		})
 
@@ -409,7 +409,7 @@ func sidebarPanel(st *State) {
 		ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.Padding(6, 12), s.Gap(4)).Children(func() {
 			ui.Text("管理").Style(sectionHeading, s.Padding(4, 10, 6, 10))
 
-			sidebarNavItem(st, PageTools, iconTools, "工具与版本", "工具与版本 (⌘1)", func() {
+			sidebarNavItem(st, PageTools, iconTools, "工具与版本", "工具与版本 ("+ui.ShortcutText(ui.Cmd, ui.Key1)+")", func() {
 				ui.Show(func() bool { return st.OutdatedCnt.Get() > 0 }, func() {
 					ui.Badge(func() string { return fmt.Sprintf("↑%d", st.OutdatedCnt.Get()) }).Style(pillWarn)
 				}, func() {
@@ -419,19 +419,19 @@ func sidebarPanel(st *State) {
 				})
 			})
 
-			sidebarNavItem(st, PageConfig, iconConfig, "配置 mise.toml", "配置 mise.toml (⌘2)", func() {
+			sidebarNavItem(st, PageConfig, iconConfig, "配置 mise.toml", "配置 mise.toml ("+ui.ShortcutText(ui.Cmd, ui.Key2)+")", func() {
 				ui.Show(func() bool { return len(st.Configs.Get()) > 0 }, func() {
 					ui.Text(func() string { return fmt.Sprint(len(st.Configs.Get())) }).Style(mutedText)
 				})
 			})
 
-			sidebarNavItem(st, PageEnv, iconEnv, "环境变量", "环境变量 (⌘3)", func() {
+			sidebarNavItem(st, PageEnv, iconEnv, "环境变量", "环境变量 ("+ui.ShortcutText(ui.Cmd, ui.Key3)+")", func() {
 				ui.Show(func() bool { return len(st.EnvVars.Get()) > 0 }, func() {
 					ui.Text(func() string { return fmt.Sprint(len(st.EnvVars.Get())) }).Style(mutedText)
 				})
 			})
 
-			sidebarNavItem(st, PageDoctor, iconHealth, "健康检查", "健康检查 (⌘4)", func() {
+			sidebarNavItem(st, PageDoctor, iconHealth, "健康检查", "健康检查 ("+ui.ShortcutText(ui.Cmd, ui.Key4)+")", func() {
 				ui.Show(func() bool {
 					rep := st.DoctorReport.Get()
 					return len(rep.Problems)+len(rep.Warnings) > 0
@@ -443,7 +443,7 @@ func sidebarPanel(st *State) {
 				})
 			})
 
-			sidebarNavItem(st, PagePython, iconPython, "Python 环境", "Python 环境 (⌘5)", func() {
+			sidebarNavItem(st, PagePython, iconPython, "Python 环境", "Python 环境 ("+ui.ShortcutText(ui.Cmd, ui.Key5)+")", func() {
 				ui.Show(func() bool {
 					return st.Python.IssueBadgeCnt.Get() > 0
 				}, func() {
@@ -462,7 +462,7 @@ func sidebarPanel(st *State) {
 			s.BorderWidth(1, 0, 0, 0),
 			s.BorderColor(hairlineCol),
 		).Children(func() {
-			sidebarNavItem(st, PageSettings, iconSettings, "设置", "设置 (⌘,)", nil)
+			sidebarNavItem(st, PageSettings, iconSettings, "设置", "设置 ("+ui.ShortcutText(ui.Cmd, ui.KeyComma)+")", nil)
 
 			ui.Segmented(st.ThemeMode, "自动", "浅色", "深色").FillEqually().Label("外观主题")
 
@@ -515,7 +515,7 @@ func headerBar(st *State) {
 					return "日志"
 				})
 			})
-			ui.Button("").Label("刷新").Tooltip("刷新当前目录状态 (⌘R)").Style(barButton).
+			ui.Button("").Label("刷新").Tooltip("刷新当前目录状态 (" + ui.ShortcutText(ui.Cmd, ui.KeyR) + ")").Style(barButton).
 				Disabled(st.Loading).OnClick(func() { st.refreshPage(c) }).Children(func() {
 				ui.Icon(iconRefresh).Style(barIcon)
 				ui.Text("刷新")

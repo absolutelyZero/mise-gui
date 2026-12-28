@@ -112,7 +112,7 @@ func toolsView(st *State) {
 					})
 				}
 			})
-			ui.SearchField(st.ToolQuery).Placeholder("搜索工具或版本  ⌘F").Label("搜索工具").Style(s.Width(228), s.MinWidth(130), s.Height(32), s.Radius(8), s.Background(cardBg)).Ref(&st.ToolsSearchRef)
+			ui.SearchField(st.ToolQuery).Placeholder("搜索工具或版本  "+ui.ShortcutText(ui.Cmd, ui.KeyF)).Label("搜索工具").Style(s.Width(228), s.MinWidth(130), s.Height(32), s.Radius(8), s.Background(cardBg)).Ref(&st.ToolsSearchRef)
 		})
 		ui.Show(func() bool { return st.SelectedTools.Len() > 0 }, func() {
 			ui.Row().Style(toolbar).Children(func() {
@@ -265,7 +265,7 @@ func buildVersionMenu(st *State, c *ui.Context, v mise.ToolVersion, includeInsta
 			c.WriteClipboard(installPath)
 			c.Toast("已复制安装路径")
 		})
-		m.Item("在 Finder 中显示").Disabled(installPath == "").OnClick(func() {
+		m.Item(fileManagerShowLabel()).Disabled(installPath == "").OnClick(func() {
 			mygo.Shell.ShowItemInFolder(installPath)
 		})
 		if v.Installed {

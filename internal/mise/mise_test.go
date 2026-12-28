@@ -4,7 +4,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -106,8 +108,11 @@ APP_ENV = 'development'
 	if err != nil {
 		t.Fatal(err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Fatalf("file perm = %o, want 0600", perm)
+	// Windows does not expose POSIX permission bits; only assert on Unix.
+	if runtime.GOOS != "windows" {
+		if perm := info.Mode().Perm(); perm != 0o600 {
+			t.Fatalf("file perm = %o, want 0600", perm)
+		}
 	}
 }
 
@@ -166,8 +171,10 @@ func TestSaveConfigFilePreservesSymlink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if perm := rinfo.Mode().Perm(); perm != 0o600 {
-		t.Fatalf("real target perm = %o, want 0600", perm)
+	if runtime.GOOS != "windows" {
+		if perm := rinfo.Mode().Perm(); perm != 0o600 {
+			t.Fatalf("real target perm = %o, want 0600", perm)
+		}
 	}
 }
 
@@ -209,11 +216,16 @@ func TestParseDoctorJSON(t *testing.T) {
 
 func TestBuildPathEnvPrependsShimsAndAppendsExtras(t *testing.T) {
 	shims := "/Users/demo/.local/share/mise/shims"
-	cur := "/usr/bin:/bin:/Users/demo/.local/share/mise/shims:/usr/sbin"
+	sep := string(os.PathListSeparator)
+	cur := strings.Join([]string{"/usr/bin", "/bin", "/Users/demo/.local/share/mise/shims", "/usr/sbin"}, sep)
 	extras := []string{"/opt/homebrew/bin", "/usr/local/bin"}
 
 	got := buildPathEnv(cur, shims, extras)
-	want := "/Users/demo/.local/share/mise/shims:/usr/bin:/bin:/usr/sbin:/opt/homebrew/bin:/usr/local/bin"
+	wantParts := []string{"/Users/demo/.local/share/mise/shims", "/usr/bin", "/bin", "/usr/sbin", "/opt/homebrew/bin", "/usr/local/bin"}
+	for i, p := range wantParts {
+		wantParts[i] = filepath.Clean(p)
+	}
+	want := strings.Join(wantParts, sep)
 	if got != want {
 		t.Fatalf("buildPathEnv() =\n  %q\nwant:\n  %q", got, want)
 	}
@@ -234,11 +246,13 @@ func TestGroupDoctorWarnings(t *testing.T) {
 	if len(groups) != 2 {
 		t.Fatalf("expected 2 shadow groups, got %d: %+v", len(groups), groups)
 	}
-	if groups[0].Dir != "/usr/bin" || len(groups[0].Items) != 3 {
-		t.Errorf("group[0] = %+v, want /usr/bin with 3 items", groups[0])
+	wantUSR := filepath.Dir("/usr/bin/java")
+	wantBrew := filepath.Dir("/opt/homebrew/bin/cmake")
+	if groups[0].Dir != wantUSR || len(groups[0].Items) != 3 {
+		t.Errorf("group[0] = %+v, want %s with 3 items", groups[0], wantUSR)
 	}
-	if groups[1].Dir != "/opt/homebrew/bin" || len(groups[1].Items) != 2 {
-		t.Errorf("group[1] = %+v, want /opt/homebrew/bin with 2 items", groups[1])
+	if groups[1].Dir != wantBrew || len(groups[1].Items) != 2 {
+		t.Errorf("group[1] = %+v, want %s with 2 items", groups[1], wantBrew)
 	}
 	if len(others) != 1 || others[0] != "some other unrelated warning" {
 		t.Errorf("others = %+v, want [some other unrelated warning]", others)
@@ -251,8 +265,9 @@ func TestGroupDoctorWarningsIsolatesAcrossEntries(t *testing.T) {
 		"config file at /Users/demo/.config/mise/config.toml has deprecated key",
 	}
 	groups, others := GroupDoctorWarnings(warnings)
-	if len(groups) != 1 || groups[0].Dir != "/opt/homebrew/bin" || len(groups[0].Items) != 1 {
-		t.Fatalf("unexpected shadow groups: %+v", groups)
+	wantDir := filepath.Dir("/opt/homebrew/bin/go")
+	if len(groups) != 1 || groups[0].Dir != wantDir || len(groups[0].Items) != 1 {
+		t.Fatalf("unexpected shadow groups: %+v, want dir %s", groups, wantDir)
 	}
 	if len(others) != 1 || others[0] != "config file at /Users/demo/.config/mise/config.toml has deprecated key" {
 		t.Fatalf("expected second warning with path to stay in others, got: %+v", others)
@@ -260,23 +275,34 @@ func TestGroupDoctorWarningsIsolatesAcrossEntries(t *testing.T) {
 }
 
 func TestDefaultShimsDirPriority(t *testing.T) {
-	// 1. MISE_DATA_DIR wins over XDG_DATA_HOME and default
+	// 1. MISE_DATA_DIR wins over platform data dir and default
 	t.Setenv("MISE_DATA_DIR", "/custom/mise-data")
 	t.Setenv("XDG_DATA_HOME", "/custom/xdg-data")
+	t.Setenv("LOCALAPPDATA", "/custom/local-app-data")
 	if got := defaultShimsDir(); got != filepath.Join("/custom/mise-data", "shims") {
 		t.Errorf("MISE_DATA_DIR priority: got %q", got)
 	}
 
-	// 2. XDG_DATA_HOME/mise/shims wins when MISE_DATA_DIR is empty
+	// 2. Platform-specific data dir wins when MISE_DATA_DIR is empty
 	t.Setenv("MISE_DATA_DIR", "")
-	t.Setenv("XDG_DATA_HOME", "/custom/xdg-data")
-	if got := defaultShimsDir(); got != filepath.Join("/custom/xdg-data", "mise", "shims") {
-		t.Errorf("XDG_DATA_HOME priority: got %q", got)
+	if runtime.GOOS == "windows" {
+		t.Setenv("LOCALAPPDATA", "/custom/local-app-data")
+		if got := defaultShimsDir(); got != filepath.Join("/custom/local-app-data", "mise", "shims") {
+			t.Errorf("LOCALAPPDATA priority: got %q", got)
+		}
+		t.Setenv("LOCALAPPDATA", "")
+	} else {
+		t.Setenv("XDG_DATA_HOME", "/custom/xdg-data")
+		if got := defaultShimsDir(); got != filepath.Join("/custom/xdg-data", "mise", "shims") {
+			t.Errorf("XDG_DATA_HOME priority: got %q", got)
+		}
+		t.Setenv("XDG_DATA_HOME", "")
 	}
 
-	// 3. Fallback to ~/.local/share/mise/shims when both are empty
+	// 3. Fallback to ~/.local/share/mise/shims when no platform dir is set
 	t.Setenv("MISE_DATA_DIR", "")
 	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("LOCALAPPDATA", "")
 	home, _ := os.UserHomeDir()
 	want := filepath.Join(home, ".local", "share", "mise", "shims")
 	if got := defaultShimsDir(); got != want {

@@ -32,7 +32,7 @@ type Config struct {
 	NoProxy   string
 }
 
-// SystemProxy holds parsed macOS `scutil --proxy` settings.
+// SystemProxy holds parsed system proxy settings (macOS `scutil --proxy` or Windows Internet Settings).
 type SystemProxy struct {
 	HTTPEnable  bool
 	HTTPProxy   string
@@ -212,19 +212,104 @@ func ParseScutilProxy(output string) SystemProxy {
 	return sp
 }
 
-// ReadSystemProxy queries macOS `scutil --proxy` live (non-blocking 2s timeout).
-// On Windows/Linux or on failure it returns a zero SystemProxy.
-func ReadSystemProxy() SystemProxy {
-	if runtime.GOOS != "darwin" {
-		return SystemProxy{}
+// parseWindowsProxy converts Windows Internet Settings registry values into a SystemProxy.
+// proxyServer is either "host:port" or a semicolon-separated scheme map such as
+// "http=host:port;https=host:port;socks=host:port". proxyOverride is a semicolon-separated
+// bypass list where "<local>" is dropped and "*.domain" is normalized to ".domain".
+func parseWindowsProxy(proxyEnable bool, proxyServer, proxyOverride, autoConfigURL string) SystemProxy {
+	var sp SystemProxy
+	if pacURL := strings.TrimSpace(autoConfigURL); pacURL != "" {
+		sp.PACEnable = true
+		sp.PACURL = pacURL
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "scutil", "--proxy").Output()
+	if proxyEnable {
+		server := strings.TrimSpace(proxyServer)
+		if server != "" {
+			if strings.Contains(server, "=") {
+				for _, part := range strings.Split(server, ";") {
+					scheme, addr, ok := strings.Cut(part, "=")
+					if !ok {
+						continue
+					}
+					scheme = strings.ToLower(strings.TrimSpace(scheme))
+					host, port, ok := parseWindowsHostPort(addr)
+					if !ok {
+						continue
+					}
+					switch scheme {
+					case "http":
+						sp.HTTPEnable, sp.HTTPProxy, sp.HTTPPort = true, host, port
+					case "https":
+						sp.HTTPSEnable, sp.HTTPSProxy, sp.HTTPSPort = true, host, port
+					case "socks", "socks5":
+						sp.SOCKSEnable, sp.SOCKSProxy, sp.SOCKSPort = true, host, port
+					}
+				}
+			} else if host, port, ok := parseWindowsHostPort(server); ok {
+				sp.HTTPEnable, sp.HTTPProxy, sp.HTTPPort = true, host, port
+				sp.HTTPSEnable, sp.HTTPSProxy, sp.HTTPSPort = true, host, port
+			}
+		}
+	}
+	for _, raw := range strings.Split(proxyOverride, ";") {
+		ex := strings.TrimSpace(raw)
+		if ex == "" || strings.EqualFold(ex, "<local>") {
+			continue
+		}
+		if strings.HasPrefix(ex, "*.") {
+			ex = "." + strings.TrimPrefix(ex, "*.")
+		}
+		sp.Exceptions = append(sp.Exceptions, ex)
+	}
+	return sp
+}
+
+func parseWindowsHostPort(raw string) (string, int, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", 0, false
+	}
+	if i := strings.Index(raw, "://"); i >= 0 {
+		raw = raw[i+3:]
+	}
+	host, portStr, err := net.SplitHostPort(raw)
 	if err != nil {
+		// Fall back to the last colon so an unbracketed IPv6 host with a port still parses.
+		idx := strings.LastIndexByte(raw, ':')
+		if idx <= 0 || idx == len(raw)-1 {
+			return "", 0, false
+		}
+		host = strings.Trim(raw[:idx], "[]")
+		portStr = raw[idx+1:]
+	}
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return "", 0, false
+	}
+	port, err := strconv.Atoi(strings.TrimSpace(portStr))
+	if err != nil || port < 1 || port > 65535 {
+		return "", 0, false
+	}
+	return host, port, true
+}
+
+// ReadSystemProxy reads the live system proxy (macOS `scutil --proxy`, Windows Internet Settings).
+// On Linux or on failure it returns a zero SystemProxy.
+func ReadSystemProxy() SystemProxy {
+	switch runtime.GOOS {
+	case "darwin":
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, "scutil", "--proxy").Output()
+		if err != nil {
+			return SystemProxy{}
+		}
+		return ParseScutilProxy(string(out))
+	case "windows":
+		return readWindowsSystemProxy()
+	default:
 		return SystemProxy{}
 	}
-	return ParseScutilProxy(string(out))
 }
 
 // Resolve computes the effective proxy env pairs and human-readable description.
@@ -271,7 +356,7 @@ func resolveForOS(cfg Config, sys SystemProxy, inheritedEnv []string, goos strin
 
 	default: // ModeSystem
 		var pacWarn string
-		if goos == "darwin" {
+		if goos == "darwin" || goos == "windows" {
 			if sys.PACEnable {
 				pacWarn = "系统使用 PAC 自动代理，无法自动转换，请改用手动模式"
 			} else {
@@ -331,7 +416,7 @@ func resolveForOS(cfg Config, sys SystemProxy, inheritedEnv []string, goos strin
 		}
 
 		desc := "直连（未检测到系统或环境变量代理）"
-		if goos != "darwin" {
+		if goos != "darwin" && goos != "windows" {
 			desc = "直连（跟随环境变量；当前平台暂不读取系统代理）"
 		}
 		return Resolved{

@@ -91,7 +91,7 @@ func configView(st *State) {
 				ui.Show(func() bool { return st.SelectedConfig.Get() == "" }, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
 						ui.Text("选择左侧配置文件以查看或编辑").Style(cardTitle)
-						ui.Text("支持 TOML 语法高亮、多光标编辑与 Cmd+S 快捷保存。").Style(mutedText)
+						ui.Text("支持 TOML 语法高亮、多光标编辑与 " + currentCommandModifierLabel() + "+S 快捷保存。").Style(mutedText)
 					})
 				}, func() {
 					// Editor toolbar
@@ -130,7 +130,7 @@ func configView(st *State) {
 								st.guardUnsaved(func() { st.ReloadCurrentConfig(c) })
 							})
 
-							ui.PrimaryButton("保存 (⌘S)").Style(compactBtn).Disabled(func() bool {
+							ui.PrimaryButton("保存 (" + ui.ShortcutText(ui.Cmd, ui.KeyS) + ")").Style(compactBtn).Disabled(func() bool {
 								return !isModified()
 							}).OnClick(func() {
 								st.SaveCurrentConfig(c)

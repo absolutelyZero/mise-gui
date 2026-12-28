@@ -102,7 +102,7 @@ func doctorContent(st *State, c *ui.Context, rep mise.DoctorReport) {
 				if *rep.Activated {
 					ui.Text("Shell 已激活").Style(pillSuccess)
 				} else {
-					ui.Text("GUI 进程未激活（Finder 启动属正常，终端激活状态以终端为准）").Style(pillMuted)
+					ui.Text(currentLaunchHint()).Style(pillMuted)
 				}
 			}
 
