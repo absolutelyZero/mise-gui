@@ -32,7 +32,7 @@ jobs:
       matrix:
         include:
           - name: macOS
-            os: macos-15
+            os: macos-15-intel
             platform: "darwin/arm64,darwin/amd64"
             artifacts: "build/darwin-arm64/mise-gui-*-arm64.dmg build/darwin-amd64/mise-gui-*-amd64.dmg"
           - name: Windows
